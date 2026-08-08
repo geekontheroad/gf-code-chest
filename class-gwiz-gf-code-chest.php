@@ -16,6 +16,11 @@ class GWiz_GF_Code_Chest extends GFFeedAddOn {
 	 */
 	private static $instance = null;
 
+	/**
+	 * @var null|GWiz_GF_Code_Chest_GravityView
+	 */
+	public $gravityview = null;
+
 	protected $_version        = GWIZ_GF_CODE_CHEST_VERSION;
 	protected $_path           = 'gf-code-chest/gf-code-chest.php';
 	protected $_full_path      = __FILE__;
@@ -145,6 +150,14 @@ class GWiz_GF_Code_Chest extends GFFeedAddOn {
 		 * Hook for duplicating form feeds when duplicating a form.
 		 */
 		add_action( 'gform_post_form_duplicated', array( $this, 'duplicate_form_feeds' ), 10, 2 );
+
+		/**
+		 * Load the GravityView integration so custom code also loads when a
+		 * form's entries are displayed via a GravityView View.
+		 */
+		if ( class_exists( 'GravityView_frontend' ) ) {
+			$this->gravityview = new GWiz_GF_Code_Chest_GravityView( $this );
+		}
 	}
 
 	public function init_admin() {
@@ -215,13 +228,7 @@ class GWiz_GF_Code_Chest extends GFFeedAddOn {
 			return;
 		}
 
-		$allowed_entities = array(
-			'&#039;' => '\'',
-			'&quot;' => '"',
-		);
-
-		$script = html_entity_decode( str_replace( array_keys( $allowed_entities ), $allowed_entities, $this->get_custom_js( $form ) ) );
-		$script = str_replace( 'GFFORMID', $form['id'], $script );
+		$script = $this->get_prepared_js( $form );
 		$script = '( function( $ ) { ' . $script . ' } )( jQuery );';
 		/**
 		 * Add a newline plus whitespace in case the final line of user added
@@ -298,16 +305,9 @@ class GWiz_GF_Code_Chest extends GFFeedAddOn {
 	}
 
 	public function add_custom_css( $form_string, $form ) {
-		$custom_css = $this->get_custom_css( $form );
-		$custom_css = html_entity_decode( (string) $custom_css );
-		$custom_css = str_replace( 'GFFORMID', $form['id'], $custom_css );
+		$custom_css = $this->get_prepared_css( $form );
 
-		$settings = $this->get_settings( $form['id'] );
-
-		// check explicity if not set to false as the default value is "true"
-		// and unset value, empty string, etc. implies that the user has not
-		// explicity changed this.
-		if ( rgar( $settings, 'code_chest_scope_css_to_form' ) !== false ) {
+		if ( $this->is_css_scoped_to_form( $form['id'] ) ) {
 			// alternatively this could be scoped to the form element with `#gform_FORMID`
 			$prefix     = '#gform_wrapper_' . $form['id'];
 			$custom_css = $this->prefix_css_selectors( $custom_css, $prefix );
@@ -348,6 +348,55 @@ class GWiz_GF_Code_Chest extends GFFeedAddOn {
 	public function get_custom_css( $form ) {
 		$settings = $this->get_settings( $form['id'] );
 		return rgar( $settings, 'code_chest_css' );
+	}
+
+	/**
+	 * Get the form's custom JS decoded and with GFFORMID replaced, without any wrapper.
+	 *
+	 * @param array $form The form object.
+	 *
+	 * @return string
+	 */
+	public function get_prepared_js( $form ) {
+		$allowed_entities = array(
+			'&#039;' => '\'',
+			'&quot;' => '"',
+		);
+
+		$script = html_entity_decode( str_replace( array_keys( $allowed_entities ), $allowed_entities, (string) $this->get_custom_js( $form ) ) );
+		$script = str_replace( 'GFFORMID', $form['id'], $script );
+
+		return $script;
+	}
+
+	/**
+	 * Get the form's custom CSS decoded and with GFFORMID replaced, without any scoping applied.
+	 *
+	 * @param array $form The form object.
+	 *
+	 * @return string
+	 */
+	public function get_prepared_css( $form ) {
+		$custom_css = html_entity_decode( (string) $this->get_custom_css( $form ) );
+		$custom_css = str_replace( 'GFFORMID', $form['id'], $custom_css );
+
+		return $custom_css;
+	}
+
+	/**
+	 * Whether the "Scope CSS to this form only" setting is enabled for the given form.
+	 *
+	 * @param int $form_id The form ID.
+	 *
+	 * @return bool
+	 */
+	public function is_css_scoped_to_form( $form_id ) {
+		$settings = $this->get_settings( $form_id );
+
+		// check explicity if not set to false as the default value is "true"
+		// and unset value, empty string, etc. implies that the user has not
+		// explicity changed this.
+		return rgar( $settings, 'code_chest_scope_css_to_form' ) !== false;
 	}
 
 	public function feed_settings_fields() {

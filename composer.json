@@ -16,7 +16,8 @@
 	},
 	"autoload": {
 		"classmap": [
-			"class-gwiz-gf-code-chest.php"
+			"class-gwiz-gf-code-chest.php",
+			"class-gwiz-gf-code-chest-gravityview.php"
 		]
 	},
 	"config": {
